@@ -394,7 +394,7 @@ public class GUIManager {
         }, 60L);
     }
 
-    // 面板缓存命中时主线程直接开, 玩家信息异步查完再回填两个头颅
+    // 面板缓存命中时主线程直接开, 玩家信息异步查完再刷新已配置的物品
     public void openAdminGUINow(Player player, ReportRecord record) {
         MenuConfig menuConfig = config.getMenuConfig("admin");
         if (menuConfig == null) return;
@@ -402,7 +402,7 @@ public class GUIManager {
         reportManager.setSelectedReport(player.getUniqueId(), record);
         player.openInventory(inv);
         plugin.getDatabaseManager().asyncRun(() -> {
-            // 补充合并信息后回填 player 头颅(显示合并组举报人/理由/数量)
+            // 补充合并信息后回填 player 物品(显示合并组举报人/理由/数量)
             reportManager.fillMergedInfo(record);
             PlayerInfo reporterInfo = reportManager.getOrCreatePlayerInfo(
                     java.util.UUID.fromString(record.getReporterUuid()), record.getReporterName());
@@ -412,31 +412,26 @@ public class GUIManager {
                     java.util.UUID.fromString(record.getReportedUuid()), (reporterServer, reportedServer) -> {
                 putCachedPlayerServer(record.getReporterUuid(), reporterServer);
                 putCachedPlayerServer(record.getReportedUuid(), reportedServer);
-                ItemStack reporterHead = buildReporterHead(menuConfig, record,
-                        reporterInfo != null ? String.valueOf(reporterInfo.getReportCount()) : "0",
-                        buildOnlineStatus(record.getReporterName(), reporterServer),
-                        reporterServer != null ? reporterServer : "未知");
-                ItemStack reportedHead = buildReportedHead(menuConfig, record,
-                        buildOnlineStatus(record.getReportedName(), reportedServer),
-                        reportedServer != null ? reportedServer : "未知");
-                // 重新构造 player 头颅(用合并字段)
-                ItemStack playerHead = buildAdminPlayerHead(menuConfig, record);
                 String title = menuConfig.getTitle().replace("{reported}", record.getReportedName());
                 if (!player.isOnline()) return;
                 if (!player.getOpenInventory().getTitle().equals(title)) return; // 已切界面就不回填
                 Inventory top = player.getOpenInventory().getTopInventory();
-                int playerSlot = getSlot(menuConfig, "player");
-                if (playerSlot >= 0) top.setItem(playerSlot, playerHead);
-                int reporterSlot = getSlot(menuConfig, "report_player");
-                if (reporterSlot >= 0) top.setItem(reporterSlot, reporterHead);
-                int reportedSlot = getSlot(menuConfig, "reported_player");
-                if (reportedSlot >= 0) top.setItem(reportedSlot, reportedHead);
+                setAdminPlayerItem(top, menuConfig, record);
+                setReporterItem(top, menuConfig, record,
+                        reporterInfo != null ? String.valueOf(reporterInfo.getReportCount()) : "0",
+                        buildOnlineStatus(record.getReporterName(), reporterServer),
+                        reporterServer != null ? reporterServer : "未知");
+                setReportedItem(top, menuConfig, record,
+                        buildOnlineStatus(record.getReportedName(), reportedServer),
+                        reportedServer != null ? reportedServer : "未知");
             });
         });
     }
 
-    // 用合并字段构造 admin GUI 中间的 player 头颅
-    private ItemStack buildAdminPlayerHead(MenuConfig menuConfig, ReportRecord record) {
+    // 合并组字段优先, 单条回退
+    private void setAdminPlayerItem(Inventory inv, MenuConfig menuConfig, ReportRecord record) {
+        int slot = getSlot(menuConfig, "player");
+        if (slot < 0 || slot >= inv.getSize()) return;
         String players = record.getMergedReporterNames() != null ? record.getMergedReporterNames() : record.getReporterName();
         String reasons = record.getMergedReasonNames() != null ? record.getMergedReasonNames() : record.getReasonName();
         String count = record.getMergedCount() > 0 ? String.valueOf(record.getMergedCount()) : String.valueOf(record.getReportCount());
@@ -456,12 +451,14 @@ public class GUIManager {
                       .replace("{reportChat}", record.getChatMessages() != null ? record.getChatMessages() : "");
             playerLore.set(i, line);
         }
-        return GUIUtils.createPlayerHead(record.getReportedName(),
-                menuConfig.getName("player").replace("{reportID}", String.valueOf(record.getId())),
-                playerLore);
+        inv.setItem(slot, GUIUtils.createHead(menuConfig.getItem("player"), menuConfig.getData("player"),
+                record.getReportedName(), menuConfig.getName("player").replace("{reportID}", String.valueOf(record.getId())),
+                playerLore));
     }
 
-    private ItemStack buildReporterHead(MenuConfig menuConfig, ReportRecord record, String rCount, String rOnline, String rCurrentServer) {
+    private void setReporterItem(Inventory inv, MenuConfig menuConfig, ReportRecord record, String rCount, String rOnline, String rCurrentServer) {
+        int slot = getSlot(menuConfig, "report_player");
+        if (slot < 0 || slot >= inv.getSize()) return;
         List<String> reporterLore = new ArrayList<>(menuConfig.getLore("report_player"));
         for (int i = 0; i < reporterLore.size(); i++) {
             String line = reporterLore.get(i);
@@ -472,12 +469,14 @@ public class GUIManager {
                       .replace("{r_online}", rOnline);
             reporterLore.set(i, line);
         }
-        return GUIUtils.createPlayerHead(record.getReporterName(),
-                menuConfig.getName("report_player").replace("{player}", record.getReporterName()),
-                reporterLore);
+        inv.setItem(slot, GUIUtils.createHead(menuConfig.getItem("report_player"), menuConfig.getData("report_player"),
+                record.getReporterName(), menuConfig.getName("report_player").replace("{player}", record.getReporterName()),
+                reporterLore));
     }
 
-    private ItemStack buildReportedHead(MenuConfig menuConfig, ReportRecord record, String dOnline, String currentServer) {
+    private void setReportedItem(Inventory inv, MenuConfig menuConfig, ReportRecord record, String dOnline, String currentServer) {
+        int slot = getSlot(menuConfig, "reported_player");
+        if (slot < 0 || slot >= inv.getSize()) return;
         List<String> reportedLore = new ArrayList<>(menuConfig.getLore("reported_player"));
         for (int i = 0; i < reportedLore.size(); i++) {
             String line = reportedLore.get(i);
@@ -489,39 +488,15 @@ public class GUIManager {
                       .replace("{online}", dOnline);
             reportedLore.set(i, line);
         }
-        return GUIUtils.createPlayerHead(record.getReportedName(),
-                menuConfig.getName("reported_player").replace("{reported}", record.getReportedName()),
-                reportedLore);
+        inv.setItem(slot, GUIUtils.createHead(menuConfig.getItem("reported_player"), menuConfig.getData("reported_player"),
+                record.getReportedName(), menuConfig.getName("reported_player").replace("{reported}", record.getReportedName()),
+                reportedLore));
     }
 
     private Inventory buildAdminInv(MenuConfig menuConfig, ReportRecord record, String rCount, String rOnline, String dOnline, String rCurrentServer, String currentServer) {
         String title = menuConfig.getTitle().replace("{reported}", record.getReportedName());
         Inventory inv = Bukkit.createInventory(null, menuConfig.getSlot(), title);
-        // 合并组字段优先, 单条回退
-        String players = record.getMergedReporterNames() != null ? record.getMergedReporterNames() : record.getReporterName();
-        String reasons = record.getMergedReasonNames() != null ? record.getMergedReasonNames() : record.getReasonName();
-        String count = record.getMergedCount() > 0 ? String.valueOf(record.getMergedCount()) : String.valueOf(record.getReportCount());
-        List<String> playerLore = new ArrayList<>(menuConfig.getLore("player"));
-        for (int i = 0; i < playerLore.size(); i++) {
-            String line = playerLore.get(i);
-            line = line.replace("{server}", record.getServer())
-                      .replace("{player}", players)
-                      .replace("{reported}", record.getReportedName())
-                      .replace("{reportCount}", count)
-                      .replace("{reportCounts}", String.valueOf(record.getReportCounts()))
-                      .replace("{reason}", reasons)
-                      .replace("{reportTime}", record.getTimeWithSuffix())
-                      .replace("{reportTimestamp}", String.valueOf(record.getReportTime()))
-                      .replace("{reportTimeFormat}", record.getFormattedTime())
-                      .replace("{reportType}", record.getReportType())
-                      .replace("{reportChat}", record.getChatMessages() != null ? record.getChatMessages() : "");
-            playerLore.set(i, line);
-        }
-        ItemStack playerHead = GUIUtils.createPlayerHead(record.getReportedName(),
-                menuConfig.getName("player").replace("{reportID}", String.valueOf(record.getId())),
-                playerLore);
-        int playerSlot = getSlot(menuConfig, "player");
-        if (playerSlot >= 0) inv.setItem(playerSlot, playerHead);
+        setAdminPlayerItem(inv, menuConfig, record);
 
         int closeSlot = getSlot(menuConfig, "close");
         if (closeSlot >= 0) {
@@ -529,12 +504,8 @@ public class GUIManager {
                     menuConfig.getData("close"), menuConfig.getName("close"), new ArrayList<>());
             inv.setItem(closeSlot, closeItem);
         }
-        ItemStack reporterHead = buildReporterHead(menuConfig, record, rCount, rOnline, rCurrentServer);
-        int reporterSlot = getSlot(menuConfig, "report_player");
-        if (reporterSlot >= 0) inv.setItem(reporterSlot, reporterHead);
-        ItemStack reportedHead = buildReportedHead(menuConfig, record, dOnline, currentServer);
-        int reportedSlot = getSlot(menuConfig, "reported_player");
-        if (reportedSlot >= 0) inv.setItem(reportedSlot, reportedHead);
+        setReporterItem(inv, menuConfig, record, rCount, rOnline, rCurrentServer);
+        setReportedItem(inv, menuConfig, record, dOnline, currentServer);
         int exitSlot = getSlot(menuConfig, "exit");
         if (exitSlot >= 0) {
             ItemStack exitItem = GUIUtils.createItem(menuConfig.getItem("exit"), 1,
@@ -593,13 +564,13 @@ public class GUIManager {
         String title = menuConfig.getTitle()
                 .replace("{reported}", record.getReportedName())
                 .replace("{reason}", reasonName);
-        plugin.getDatabaseManager().asyncRun(() -> {
         Inventory inv = Bukkit.createInventory(null, menuConfig.getSlot(), title);
-        ItemStack playerHead = GUIUtils.createPlayerHead(record.getReportedName(),
-                menuConfig.getName("player").replace("{reported}", record.getReportedName()),
-                menuConfig.getLore("player"));
         int playerSlot = getSlot(menuConfig, "player");
-        if (playerSlot >= 0) inv.setItem(playerSlot, playerHead);
+        if (playerSlot >= 0 && playerSlot < inv.getSize()) {
+            inv.setItem(playerSlot, GUIUtils.createHead(menuConfig.getItem("player"), menuConfig.getData("player"),
+                    record.getReportedName(), menuConfig.getName("player").replace("{reported}", record.getReportedName()),
+                    menuConfig.getLore("player")));
+        }
 
         int confirmSlot = getSlot(menuConfig, "confirm");
         if (confirmSlot >= 0) {
@@ -622,7 +593,6 @@ public class GUIManager {
             inv.setItem(warningSlot, warningItem);
         }
         openInvSync(player, inv);
-        });
     }
 
     public void openFullResetConfirmGUI(Player player) {

@@ -16,6 +16,7 @@ public class GUIUtils {
         if (material == null) material=Material.STONE;
         item = (data > 0 && material.getMaxDurability() == 0)? new ItemStack(material, amount, (short) data): new ItemStack(material, amount);
         ItemMeta meta = item.getItemMeta();
+        if (meta == null) return item;
         if (name != null) meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', name));
         if (lore != null && !lore.isEmpty()) meta.setLore(lore);
         item.setItemMeta(meta);
@@ -33,6 +34,10 @@ public class GUIUtils {
     }
 
     public static ItemStack createHead(String itemName, String playerName, String displayName, List<String> lore) {
+        return createHead(itemName, 0, playerName, displayName, lore);
+    }
+
+    public static ItemStack createHead(String itemName, int data, String playerName, String displayName, List<String> lore) {
         if (itemName != null && itemName.equalsIgnoreCase("STEVE_HEAD")) {
             ItemStack item = new ItemStack(Material.SKULL_ITEM, 1, (short) SkullType.PLAYER.ordinal());
             ItemMeta meta = item.getItemMeta();
@@ -44,7 +49,7 @@ public class GUIUtils {
         if (itemName == null || itemName.isEmpty() || itemName.equalsIgnoreCase("_PLAYERHEAD")) {
             return createPlayerHead(playerName, displayName, lore);
         }
-        return createItem(itemName, 1, 0, displayName, lore);
+        return createItem(itemName, 1, data, displayName, lore);
     }
 
     public static Material parseMaterial(String name) {

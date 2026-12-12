@@ -342,7 +342,7 @@ public class GUIListener implements Listener {
             player.closeInventory();
             return;
         }
-        if (isInSlot(item, menuConfig, "close")) {
+        if (isClickInSlot(slot, menuConfig, "close")) {
             player.closeInventory();
             return;
         }
@@ -388,7 +388,7 @@ public class GUIListener implements Listener {
             guiManager.openAdminConfirmGUI(player, record, "ban3650", "封禁3650天");
             return;
         }
-        // report_player/reported_player 头颅左/右键传送, 注释配置后 slot=-1 自动不进
+        // report_player/reported_player 物品左/右键传送, 注释配置后 slot=-1 自动不进
         if (isClickInSlot(slot, menuConfig, "report_player")) {
             handleTeleportClick(player, record, true, clickType);
             return;
